@@ -1,46 +1,42 @@
-from drone_security_agent.agent import DroneSecurityAgent
-from drone_security_agent.config import AgentConfig
-from drone_security_agent.schemas import Severity, TelemetrySnapshot
+import pytest
+from src.agent.evaluator import Evaluator
+from src.indexer import FrameIndexer
 
+def test_evaluator_triggers_truck_alert():
+    evaluator = Evaluator()
+    desc = "A blue truck is parked aggressively at the main gate."
+    tel = {"zone": "Main Gate"}
+    alerts = evaluator.evaluate(desc, tel)
+    
+    assert len(alerts) == 1
+    assert "blue truck" in alerts[0].lower()
 
-def test_agent_detects_multiple_security_issues() -> None:
-    agent = DroneSecurityAgent(config=AgentConfig())
-    snapshot = TelemetrySnapshot(
-        drone_id="test-1",
-        battery_percent=12,
-        wind_speed_mps=16.4,
-        altitude_m=140.0,
-        signal_loss_seconds=6.0,
-        gps_drift_m=31.0,
-        zone_label="airport",
-        fail_safe_engaged=False,
-    )
+def test_evaluator_triggers_loitering_alert():
+    evaluator = Evaluator()
+    desc = "A person is loitering in the shadows."
+    tel = {"zone": "Perimeter A"}
+    alerts = evaluator.evaluate(desc, tel)
+    
+    assert len(alerts) == 1
+    assert "loitering" in alerts[0].lower()
 
-    summary = agent.inspect(snapshot)
+def test_evaluator_ignores_normal_activity():
+    evaluator = Evaluator()
+    desc = "A dog is running across the green field."
+    tel = {"zone": "Inner Lawn"}
+    alerts = evaluator.evaluate(desc, tel)
+    
+    assert len(alerts) == 0
 
-    codes = {alert.code for alert in summary.alerts}
-    assert summary.total_alerts == 6
-    assert summary.highest_severity == Severity.critical
-    assert "NO_FLY_ZONE" in codes
-    assert "GPS_SPOOFING_SUSPECTED" in codes
-    assert "LINK_JAMMING_SUSPECTED" in codes
-
-
-def test_fail_safe_alert_only_when_no_other_issue_is_detected() -> None:
-    agent = DroneSecurityAgent(config=AgentConfig())
-    snapshot = TelemetrySnapshot(
-        drone_id="test-2",
-        battery_percent=75,
-        wind_speed_mps=4.0,
-        altitude_m=40.0,
-        signal_loss_seconds=0.0,
-        gps_drift_m=2.0,
-        zone_label="urban_corridor",
-        fail_safe_engaged=True,
-    )
-
-    summary = agent.inspect(snapshot)
-
-    assert summary.total_alerts == 1
-    assert summary.highest_severity == Severity.low
-    assert summary.alerts[0].code == "FAIL_SAFE_ACTIVE"
+def test_chroma_indexer():
+    indexer = FrameIndexer(db_dir="./tests_chroma_db")
+    indexer.reset_collection()
+    
+    indexer.add_frame(1.0, "Blue truck arrives.", {"altitude": 10, "zone": "Gate"})
+    indexer.add_frame(5.0, "Person loitering detected.", {"altitude": 12, "zone": "Fence"})
+    
+    # QA Cross-Domain Requirement: "Show all truck events"
+    results = indexer.search_frames("truck events", n_results=1)
+    
+    assert len(results) == 1
+    assert "Blue truck" in results[0]["description"]
