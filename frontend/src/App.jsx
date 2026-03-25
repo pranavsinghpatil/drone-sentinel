@@ -30,6 +30,11 @@ function App() {
     });
   };
 
+  const terminatePatrol = () => {
+    eventSourceRef.current?.close();
+    setIsPatrolling(false);
+  };
+
   return (
     <div className="app-container">
       <div className="background-feed">
@@ -38,64 +43,85 @@ function App() {
 
       <div className="overlay-layer">
         
-        {/* TOP BAR */}
+        {/* TOP HUD ROW */}
         <div className="top-nav">
-           <div className="hud-card" style={{ width: '280px' }}>
-              <div className="hud-title"><span>UAV STATUS</span><span className={isPatrolling ? 'safe' : 'danger'}>● {isPatrolling? 'ONLINE' : 'OFFLINE'}</span></div>
-              <div className="metric"><span className="metric-label">Signal Str.</span><span className="metric-value accent">84%</span></div>
+           <div className="hud-card" style={{ width: '320px' }}>
+              <div className="hud-title"><span>UAV_LINK_STATUS</span><span className={isPatrolling ? 'safe' : 'danger'}>● {isPatrolling? 'CONNECTED' : 'STANDBY'}</span></div>
+              <div className="metric"><span className="metric-label">Signal Str.</span><span className="metric-value accent">88% [UP]</span></div>
               <div className="metric"><span className="metric-label">Uplink Lag</span><span className="metric-value accent">12 ms</span></div>
-              <div className="metric"><span className="metric-label">Bitrate</span><span className="metric-value accent">920 Mbps</span></div>
+              <div className="metric"><span className="metric-label">Bitrate</span><span className="metric-value accent">940.2 Mbps</span></div>
            </div>
 
            <div style={{ textAlign: 'center' }}>
-              <div className="mono" style={{ fontSize: '1.2rem', fontWeight: 900, letterSpacing: '4px', textShadow: '0 0 10px rgba(0,0,0,1)' }}>AEGIS // FLIGHT-OS</div>
-              <div className="mono" style={{ fontSize: '0.6rem', letterSpacing: '2px', color: 'var(--text-secondary)' }}>AUTONOMOUS ANALYST TERMINAL</div>
+              <div className="mono" style={{ fontSize: '1.4rem', fontWeight: 900, letterSpacing: '6px', textShadow: '0 0 20px rgba(0,0,0,1)' }}>AEGIS // FLIGHT-OS</div>
+              <div className="mono" style={{ fontSize: '0.65rem', letterSpacing: '3px', color: 'var(--text-secondary)', marginTop: '4px' }}>AUTONOMOUS PATROL TERMINAL v2.1</div>
            </div>
 
            <TelemetryBox telemetry={telemetry} timestamp={timestamp} />
         </div>
 
-        {/* MIDDLE SECTION */}
+        {/* ANALYTICS SECTION */}
         <div className="side-bars">
-           <div style={{ width: '300px' }}>
-              <div className="hud-card" style={{ height: '500px', display: 'flex', flexDirection: 'column' }}>
-                 <div className="hud-title">VLM_ANALYTICS_LOG</div>
+           {/* LEFT SIDEBAR */}
+           <div style={{ width: '380px', display: 'flex', flexDirection: 'column' }}>
+              <div className="hud-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: '400px' }}>
+                 <div className="hud-title"><span>VISION_ANALYTICS_CORE</span><span className="safe">REC ●</span></div>
                  <LiveLogs logs={logs} />
               </div>
            </div>
 
-           <div style={{ width: '300px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div className="hud-card" style={{ minHeight: '150px' }}>
-                 <div className="hud-title">EVENT_ALERT_STACK</div>
-                 <div style={{ overflowY: 'auto', maxHeight: '180px' }}>
+           {/* RIGHT SIDEBAR */}
+           <div style={{ width: '380px', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              {/* Alert Segment */}
+              <div className="hud-card" style={{ flex: 1, display: 'flex', flexDirection: 'column', minHeight: '200px' }}>
+                 <div className="hud-title">CRITICAL_EXCEPTION_ALERT_STACK</div>
+                 <div style={{ overflowY: 'auto', flex: 1 }}>
                     {alerts.length === 0 ? <div className="mono" style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '10px' }}>NO ANOMALIES DETECTED</div> : 
-                     alerts.slice().reverse().map(a => <div key={a.id} className="alert-small"><span className="mono danger">[!] </span>{a.text}</div>)}
+                     alerts.slice().reverse().map(a => <div key={a.id} className="alert-small"><span className="mono danger">[ALERT] </span>{a.text}</div>)}
                  </div>
               </div>
+
+              {/* Mission State Segment */}
               <MissionStats />
+
+              {/* Power / Energy Segment moved here to avoid overlap */}
+              <div className="hud-card">
+                 <div className="hud-title">ENERGY_STORAGE_DEPLETION</div>
+                 <div style={{ background: 'rgba(255,255,255,0.05)', height: '8px', borderRadius: '1px', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', background: 'var(--accent)', width: isPatrolling ? '84%' : '100%', transition: 'width 2s' }}></div>
+                 </div>
+                 <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
+                    <div className="mono" style={{ fontSize: '0.6rem', color: 'var(--text-secondary)' }}>BUS_LOAD: 82.1%</div>
+                    <div className="mono" style={{ fontSize: '0.6rem', fontWeight: 800 }}>{isPatrolling ? '84% [DISCHARGING]' : '100.0% [OPTIMAL]'}</div>
+                 </div>
+              </div>
            </div>
         </div>
 
-        {/* BOTTOM BAR */}
+        {/* COMMAND FOOTER */}
         <div className="footer-nav">
-           <button className="btn-primary" onClick={startPatrol} disabled={isPatrolling}>
-              {isPatrolling ? 'PATROL ACTIVE' : 'INITIATE SEC-PATROL'}
+           <button 
+              className="btn-primary" 
+              onClick={isPatrolling ? terminatePatrol : startPatrol}
+           >
+              {isPatrolling ? 'TERMINATE_MISSION_OP' : 'INITIATE_TACTICAL_PATROL'}
            </button>
 
-           <div className="hud-card" style={{ width: '200px' }}>
-              <div className="hud-title">BATTERY_LEVEL</div>
-              <div style={{ background: '#1e293b', height: '12px', borderRadius: '2px', overflow: 'hidden' }}>
-                 <div style={{ height: '100%', background: 'var(--accent)', width: isPatrolling ? '78%' : '100%', transition: 'width 2s' }}></div>
-              </div>
-              <div className="mono" style={{ fontSize: '0.6rem', marginTop: '6px', textAlign: 'right' }}>78% [REMAINING]</div>
+           <div className="mono" style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', letterSpacing: '2px', textAlign: 'right' }}>
+              SATELLITE_UPLINK_READY // FB-2026-AEGIS-PRNAV<br/>
+              NODE: ASIA-CENTRAL-01C // T+ {timestamp.toFixed(1)}s
            </div>
         </div>
 
-        {/* CHAT INTERFACE */}
-        <button className="btn-primary" style={{ position: 'fixed', bottom: '30px', right: '230px', padding: '12px', width: '50px', borderRadius: '50%', fontSize: '1.2rem' }} onClick={() => setIsChatOpen(!isChatOpen)}>
-           💬
+        {/* FLOATING BOT TRIGGER */}
+        <button 
+           className="btn-primary" 
+           style={{ position: 'fixed', bottom: '24px', right: '350px', padding: '12px', width: '56px', height: '56px', borderRadius: '50%', fontSize: '1.4rem', border: '2px solid rgba(255,255,255,0.1)' }} 
+           onClick={() => setIsChatOpen(!isChatOpen)}
+        >
+           🛰️
         </button>
-        <div className={`hud-card ${isChatOpen ? '' : 'hidden'}`} style={{ position: 'fixed', bottom: '100px', right: '30px', width: '400px', height: '500px', borderRadius: '8px', zIndex: 100 }}>
+        <div className={`hud-card ${isChatOpen ? '' : 'hidden'}`} style={{ position: 'fixed', bottom: '100px', right: '30px', width: '450px', height: '600px', borderRadius: '4px', zIndex: 100, border: '1px solid var(--accent)' }}>
            <ChatInterface isPatrolling={isPatrolling} onClose={() => setIsChatOpen(false)} />
         </div>
 
