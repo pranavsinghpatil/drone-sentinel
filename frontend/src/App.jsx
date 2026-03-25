@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import VideoHUD from './components/VideoHUD';
 import LiveLogs from './components/LiveLogs';
-import AlertPanel from './components/AlertPanel';
 import ChatInterface from './components/ChatInterface';
 import './index.css';
 
@@ -9,106 +8,56 @@ function App() {
   const [logs, setLogs] = useState([]);
   const [alerts, setAlerts] = useState([]);
   const [telemetry, setTelemetry] = useState({ altitude: 0, latitude: 0, longitude: 0, zone: '-' });
-  const [timestamp, setTimestamp] = useState(0);
   const [isPatrolling, setIsPatrolling] = useState(false);
-  const eventSourceRef = useRef(null);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const eventSourceRef = useRef(null);
 
   const startPatrol = () => {
     if (isPatrolling) return;
-    
-    // Clear state
-    setLogs([]);
-    setAlerts([]);
-    setTimestamp(0);
-    setIsPatrolling(true);
+    setLogs([]); setAlerts([]); setIsPatrolling(true);
 
     const sse = new EventSource('http://localhost:8000/api/patrol/start');
     eventSourceRef.current = sse;
 
     sse.addEventListener('message', (e) => {
       const data = JSON.parse(e.data);
-      if (data.status === 'completed') {
-        sse.close();
-        setIsPatrolling(false);
-        return;
-      }
+      if (data.status === 'completed') { sse.close(); setIsPatrolling(false); return; }
       
-      setTimestamp(data.timestamp);
       setTelemetry(data.telemetry);
-      
-      if (data.description) {
-         setLogs(prev => [...prev, { time: data.timestamp, text: data.description, zone: data.telemetry.zone }]);
-      }
-      
-      if (data.new_alerts && data.new_alerts.length > 0) {
-         // Create mock radar coordinates for the new alerts to simulate tracking
-         const newThreats = data.new_alerts.map(a => ({
-             id: Math.random(), 
-             text: a, 
-             time: data.timestamp,
-             // Random quadrant for radar blip simulation
-             radarAngle: Math.random() * 360,
-             dir: ['NNW', 'NE', 'SW', 'SSE'][Math.floor(Math.random()*4)]
-         }));
-         setAlerts(prev => [...prev, ...newThreats]);
-      }
-    });
-
-    sse.addEventListener('error', (e) => {
-      sse.close();
-      setIsPatrolling(false);
+      if (data.description) setLogs(p => [...p, { time: data.timestamp, text: data.description }]);
+      if (data.new_alerts?.length > 0) setAlerts(p => [...p, ...data.new_alerts]);
     });
   };
 
-  useEffect(() => {
-    return () => eventSourceRef.current?.close();
-  }, []);
-
   return (
-    <div className="dashboard-grid">
-      <header className="header-bar">
-         <div className="header-brand">
-            <h1 className="mono">AEGIS // SEC-OPS TERMINAL</h1>
-         </div>
-         <button 
-           className="btn-primary mono" 
-           onClick={startPatrol} 
-           disabled={isPatrolling}
-         >
-           {isPatrolling ? 'ACTIVE PATROL' : 'INITIATE PATROL'}
-         </button>
+    <div className="main-wrapper">
+      <header className="header">
+        <div className="mono" style={{fontWeight: 700, fontSize: '0.9rem', color: '#fff'}}>NEXUS // SEC-OPS</div>
+        <div className="mono small">{isPatrolling ? '● LIVE ENCRYPTED LINK' : '● SIGNAL OFFLINE'}</div>
       </header>
 
-      {/* Main Full-Screen Split */}
-      <div className="main-content" style={{ display: 'flex', flex: 1 }}>
-          
-          {/* Left Side: Overlays (Logs and Alerts) */}
-          <div style={{ width: '400px', display: 'flex', flexDirection: 'column', padding: '24px', gap: '20px', zIndex: 10 }}>
-              <AlertPanel alerts={alerts} />
-              <LiveLogs logs={logs} />
-          </div>
+      <main className="video-container">
+        <VideoHUD isPatrolling={isPatrolling} telemetry={telemetry} />
+      </main>
 
-          {/* Right Side: Massive Video HUD */}
-          <div style={{ flex: 1, padding: '24px', paddingLeft: 0, zIndex: 5 }}>
-              <VideoHUD telemetry={telemetry} timestamp={timestamp} isPatrolling={isPatrolling} activeThreats={alerts} />
-          </div>
+      <aside className="sidebar">
+        <div className="tab-header">Activity Feed</div>
+        <div className="feed-container">
+          <LiveLogs logs={logs} alerts={alerts} />
+        </div>
+      </aside>
 
+      <footer className="footer">
+        <button className="btn-start" onClick={startPatrol} disabled={isPatrolling}>
+          {isPatrolling ? 'Mission Active' : 'Engage Mission'}
+        </button>
+        <div className="mono small">GPS: {telemetry.latitude.toFixed(4)}N, {telemetry.longitude.toFixed(4)}W | ALT: {telemetry.altitude.toFixed(1)}m</div>
+      </footer>
+
+      <div className="bot-trigger" onClick={() => setIsChatOpen(!isChatOpen)}>💬</div>
+      <div className={`bot-panel ${isChatOpen ? '' : 'hidden'}`}>
+        <ChatInterface isPatrolling={isPatrolling} onClose={() => setIsChatOpen(false)} />
       </div>
-
-      {/* Floating Chat Interface */}
-      <button 
-        className="floating-chat-btn"
-        onClick={() => setIsChatOpen(!isChatOpen)}
-        title="Open AI Analyst Chat"
-      >
-        🛰️
-      </button>
-      
-      <div className={`floating-chat-panel ${isChatOpen ? 'chat-visible' : 'chat-hidden'}`}>
-         <ChatInterface isPatrolling={isPatrolling} onClose={() => setIsChatOpen(false)} />
-      </div>
-
     </div>
   );
 }
