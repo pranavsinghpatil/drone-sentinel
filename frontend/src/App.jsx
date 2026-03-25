@@ -13,6 +13,8 @@ function App() {
   const [timestamp, setTimestamp] = useState(0);
   const [isPatrolling, setIsPatrolling] = useState(false);
   const [isChatOpen, setIsChatOpen] = useState(false);
+  const [currentFrame, setCurrentFrame] = useState(null);
+  const [summary, setSummary] = useState(null);
   const eventSourceRef = useRef(null);
 
   const startPatrol = () => {
@@ -25,8 +27,18 @@ function App() {
       if (data.status === 'completed') { sse.close(); setIsPatrolling(false); return; }
       setTimestamp(data.timestamp);
       setTelemetry(data.telemetry);
+      setCurrentFrame(data.frame_base64); // Actual image
+      
       if (data.description) setLogs(p => [...p, { time: data.timestamp, text: data.description, zone: data.telemetry.zone }]);
-      if (data.new_alerts?.length > 0) setAlerts(p => [...p, ...data.new_alerts.map(text => ({ id: Math.random(), text, time: data.timestamp }))]);
+      if (data.new_alerts?.length > 0) {
+          const alertsWithThumbs = data.new_alerts.map(text => ({ 
+              id: Math.random(), 
+              text, 
+              time: data.timestamp,
+              thumb: data.frame_base64 
+          }));
+          setAlerts(p => [...p, ...alertsWithThumbs]);
+      }
     });
   };
 
@@ -38,7 +50,7 @@ function App() {
   return (
     <div className="app-container">
       <div className="background-feed">
-         <VideoHUD isPatrolling={isPatrolling} alerts={alerts} />
+         <VideoHUD isPatrolling={isPatrolling} alerts={alerts} currentFrame={currentFrame} />
       </div>
 
       <div className="overlay-layer">
@@ -77,7 +89,15 @@ function App() {
                  <div className="hud-title">CRITICAL_EXCEPTION_ALERT_STACK</div>
                  <div style={{ overflowY: 'auto', flex: 1 }}>
                     {alerts.length === 0 ? <div className="mono" style={{ fontSize: '0.65rem', color: 'var(--text-secondary)', textAlign: 'center', padding: '10px' }}>NO ANOMALIES DETECTED</div> : 
-                     alerts.slice().reverse().map(a => <div key={a.id} className="alert-small"><span className="mono danger">[ALERT] </span>{a.text}</div>)}
+                     alerts.slice().reverse().map(a => (
+                        <div key={a.id} className="alert-small" style={{ display: 'flex', gap: '10px' }}>
+                           {a.thumb && <img src={`data:image/jpeg;base64,${a.thumb}`} style={{ width: '60px', height: '40px', objectFit: 'cover', borderRadius: '2px', border: '1px solid var(--danger)' }} alt="alert" />}
+                           <div>
+                              <div className="mono danger" style={{ fontWeight: 800, fontSize: '0.65rem' }}>[ALERT_TRIGGER]</div>
+                              <div>{a.text}</div>
+                           </div>
+                        </div>
+                     ))}
                  </div>
               </div>
 
@@ -100,18 +120,38 @@ function App() {
 
         {/* COMMAND FOOTER */}
         <div className="footer-nav">
-           <button 
-              className="btn-primary" 
-              onClick={isPatrolling ? terminatePatrol : startPatrol}
-           >
-              {isPatrolling ? 'TERMINATE_MISSION_OP' : 'INITIATE_TACTICAL_PATROL'}
-           </button>
+           <div style={{ display: 'flex', gap: '15px' }}>
+              <button 
+                 className="btn-primary" 
+                 onClick={isPatrolling ? terminatePatrol : startPatrol}
+              >
+                 {isPatrolling ? 'TERMINATE_MISSION_OP' : 'INITIATE_TACTICAL_PATROL'}
+              </button>
+              
+              {!isPatrolling && logs.length > 0 && (
+                 <button className="btn-primary" style={{ background: '#1e293b', color: 'var(--accent)', border: '1px solid var(--accent)' }} onClick={async () => {
+                    const res = await fetch('http://localhost:8000/api/qa/summary');
+                    const data = await res.json();
+                    setSummary(data.summary);
+                 }}>
+                    GENERATE_SUMMARY_REPORT
+                 </button>
+              )}
+           </div>
 
            <div className="mono" style={{ color: 'var(--text-secondary)', fontSize: '0.65rem', letterSpacing: '2px', textAlign: 'right' }}>
               SATELLITE_UPLINK_READY // FB-2026-AEGIS-PRNAV<br/>
               NODE: ASIA-CENTRAL-01C // T+ {timestamp.toFixed(1)}s
            </div>
         </div>
+
+        {/* SUMMARY OVERLAY */}
+        {summary && (
+           <div className="hud-card" style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', width: '500px', zIndex: 200, border: '1px solid var(--safe)' }}>
+              <div className="hud-title"><span>MISSION_SUMMARY_REPORT</span><button onClick={() => setSummary(null)} style={{ background: 'none', border: 'none', color: 'var(--danger)', cursor: 'pointer' }}>[X]</button></div>
+              <div className="mono" style={{ fontSize: '0.9rem', lineHeight: '1.6', color: '#fff' }}>{summary}</div>
+           </div>
+        )}
 
         {/* FLOATING BOT TRIGGER */}
         <button 

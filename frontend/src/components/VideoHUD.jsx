@@ -1,9 +1,20 @@
 import React from 'react';
 
-const VideoHUD = ({ isPatrolling, alerts }) => {
+const VideoHUD = ({ isPatrolling, alerts, currentFrame }) => {
   return (
     <div style={{ position: 'relative', width: '100vw', height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden', pointerEvents: 'none' }}>
       
+      {/* REAL-TIME FRAME FEED BACKGROUND */}
+      {currentFrame ? (
+        <img 
+           src={`data:image/jpeg;base64,${currentFrame}`} 
+           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: 0.4, filter: 'grayscale(0.3) contrast(1.2)' }} 
+           alt="UAV Feed" 
+        />
+      ) : (
+        <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', background: 'radial-gradient(circle at center, #0b0e14 0%, #020305 100%)' }}></div>
+      )}
+
       {/* SCANLINES & CRT EFFECT */}
       <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05))', backgroundSize: '100% 4px, 3px 100%', zIndex: 1, pointerEvents: 'none' }}></div>
 

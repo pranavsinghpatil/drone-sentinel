@@ -78,12 +78,18 @@ async def start_patrol(request: Request):
                     new_alerts = result["alerts"]
                     state.active_alerts.extend(new_alerts)
                 
+                # Include the frame image for the visual monitor
+                with open(frame_path, "rb") as f:
+                    import base64
+                    frame_base64 = base64.b64encode(f.read()).decode("utf-8")
+
                 # We yield the result to the client
                 payload = {
                     "timestamp": t,
                     "telemetry": telemetry,
                     "description": result["frame_description"],
                     "new_alerts": new_alerts,
+                    "frame_base64": frame_base64,
                     "is_secure": len(state.active_alerts) == 0
                 }
                 
