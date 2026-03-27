@@ -1,26 +1,47 @@
 import os
 from dotenv import load_dotenv
 
-# Load environment variables from .env file
 load_dotenv()
 
+
 class Config:
-    # Model Configurations
-    # We default to google-genai for fast, efficient multi-modal processing.
-    # Alternatives: "openai" with model "gpt-4o-mini"
-    LLM_PROVIDER = os.getenv("LLM_PROVIDER", "google") 
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
-    OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-    
-    # Video source
-    VIDEO_PATH = os.getenv("VIDEO_PATH", "data/patrol_video.mp4")
-    TELEMETRY_PATH = os.getenv("TELEMETRY_PATH", "data/telemetry.csv")
-    
-    # Vector DB
-    CHROMA_DB_DIR = os.getenv("CHROMA_DB_DIR", "./chroma_db")
-    
-    # Processing settings
-    # Extract 1 frame every 5 seconds to reduce API costs during simulation
-    FRAME_INTERVAL_SECONDS = int(os.getenv("FRAME_INTERVAL_SECONDS", 5))
+    # ── LLM Provider ──────────────────────────────────────────────────────────
+    # "google"  → Gemini 2.0 Flash  (requires GEMINI_API_KEY)
+    # "openai"  → GPT-4o            (requires OPENAI_API_KEY)
+    LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "google")
+
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+
+    # ── Storage ───────────────────────────────────────────────────────────────
+    UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "data/uploads")
+    CHROMA_DB_DIR: str = os.getenv("CHROMA_DB_DIR", "./chroma_db")
+
+    # ── Processing ────────────────────────────────────────────────────────────
+    # VLM analysis interval — run AI every N seconds of video time
+    FRAME_INTERVAL_SECONDS: int = int(os.getenv("FRAME_INTERVAL_SECONDS", 5))
+    # Playback step — visual frames streamed to UI (smaller = smoother)
+    PLAYBACK_STEP_SECONDS: float = float(os.getenv("PLAYBACK_STEP_SECONDS", 0.25))
+    # JPEG quality for SSE frame payload (85 = 35% smaller than 95, imperceptible diff)
+    JPEG_QUALITY: int = int(os.getenv("JPEG_QUALITY", 85))
+    # LRU frame cache size (number of unique timestamps to hold in memory)
+    FRAME_CACHE_SIZE: int = int(os.getenv("FRAME_CACHE_SIZE", 16))
+
+    # ── VLM Reliability ───────────────────────────────────────────────────────
+    VLM_RETRY_ATTEMPTS: int = int(os.getenv("VLM_RETRY_ATTEMPTS", 3))
+    VLM_RETRY_BASE_DELAY: float = float(os.getenv("VLM_RETRY_BASE_DELAY", 1.0))
+
+    # ── Threat Scoring ────────────────────────────────────────────────────────
+    THREAT_CRITICAL_THRESHOLD: float = float(os.getenv("THREAT_CRITICAL_THRESHOLD", 7.0))
+    THREAT_WARNING_THRESHOLD: float = float(os.getenv("THREAT_WARNING_THRESHOLD", 4.0))
+
+    # ── RAG / Vector Store ────────────────────────────────────────────────────
+    # Max number of RAG results to retrieve
+    RAG_TOP_K: int = int(os.getenv("RAG_TOP_K", 8))
+    # MMR deduplication threshold (cosine distance; lower = stricter dedup)
+    MMR_DISTANCE_THRESHOLD: float = float(os.getenv("MMR_DISTANCE_THRESHOLD", 0.08))
+    # Max characters of context to pass to QA LLM
+    MAX_CONTEXT_CHARS: int = int(os.getenv("MAX_CONTEXT_CHARS", 3500))
+
 
 config = Config()
