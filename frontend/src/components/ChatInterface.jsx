@@ -1,59 +1,66 @@
-import React, { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 
-const ChatInterface = ({ isPatrolling, onClose }) => {
-  const [query, setQuery] = useState('');
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(false);
+const API = 'http://localhost:8000';
 
-  const send = async (e) => {
-    e.preventDefault();
-    if (!query.trim() || isPatrolling) return;
-    setMessages(p => [...p, { role: 'user', text: query }]);
-    setLoading(true);
+export default function ChatInterface({ onClose }) {
+  const [messages, setMessages] = useState([
+    { role: 'bot', text: 'Assistant ready. Ask questions about the completed patrol.' }
+  ]);
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const endRef = useRef(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, thinking]);
+
+  const send = async () => {
+    const q = input.trim();
+    if (!q || thinking) return;
+    setInput('');
+    setMessages(prev => [...prev, { role: 'user', text: q }]);
+    setThinking(true);
     try {
-      const r = await fetch('http://localhost:8000/api/qa/ask', {
+      const res = await fetch(`${API}/api/qa/ask`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query })
+        body: JSON.stringify({ query: q }),
       });
-      const data = await r.json();
-      setMessages(p => [...p, { role: 'ai', text: data.answer }]);
+      const data = await res.json();
+      setMessages(prev => [...prev, { role: 'bot', text: data.answer || 'No response.' }]);
     } catch {
-      setMessages(p => [...p, { role: 'ai', text: 'Error: Analysis node offline.' }]);
+      setMessages(prev => [...prev, { role: 'bot', text: 'Connection error — backend offline.' }]);
+    } finally {
+      setThinking(false);
     }
-    setLoading(false); setQuery('');
   };
 
+  const onKey = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '20px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '15px' }}>
-        <span className="mono" style={{ fontWeight: 700, fontSize: '0.8rem' }}>AI ANALYST</span>
-        <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer', fontSize: '1.2rem' }}>&times;</button>
+    <>
+      <div className="chat-header">
+        <span className="chat-header-title">Patrol Assistant</span>
+        <button className="chat-close-btn" onClick={onClose}>✕</button>
       </div>
-      
-      <div style={{ flex: 1, overflowY: 'auto', marginBottom: '15px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div className="chat-messages">
         {messages.map((m, i) => (
-          <div key={i} style={{ 
-            background: m.role === 'user' ? 'rgba(255,255,255,0.05)' : 'rgba(245, 158, 11, 0.05)', 
-            padding: '10px', borderRadius: '4px', fontSize: '0.85rem',
-            border: m.role === 'ai' ? '1px solid rgba(245,158,11,0.1)' : '1px solid transparent'
-          }}>
-            <span style={{ color: m.role === 'user' ? 'var(--text-dim)' : 'var(--accent-main)', fontWeight: 700, fontSize: '0.65rem' }}>{m.role.toUpperCase()}</span>
-            <p style={{ marginTop: '4px' }}>{m.text}</p>
-          </div>
+          <div key={i} className={`chat-msg ${m.role}`}>{m.text}</div>
         ))}
-        {loading && <div className="mono small">Processing...</div>}
+        {thinking && <div className="chat-msg thinking">Processing...</div>}
+        <div ref={endRef} />
       </div>
-
-      <form onSubmit={send} style={{ display: 'flex', gap: '8px' }}>
-        <input 
-          autoFocus className="mono" style={{ flex: 1, background: '#000', border: '1px solid var(--border)', padding: '10px', color: '#fff', borderRadius: '4px' }}
-          placeholder="Ask a question..." value={query} onChange={e => setQuery(e.target.value)} disabled={isPatrolling}
+      <div className="chat-input-row">
+        <input
+          className="chat-input"
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          onKeyDown={onKey}
+          placeholder="Ask about events, objects, or anomalies"
+          disabled={thinking}
         />
-        <button type="submit" disabled={isPatrolling || loading} style={{ background: 'var(--accent-main)', color: '#000', border: 'none', padding: '0 15px', borderRadius: '4px', fontWeight: 700 }}>&gt;</button>
-      </form>
-    </div>
+        <button className="chat-send-btn" onClick={send} disabled={thinking || !input.trim()}>▶</button>
+      </div>
+    </>
   );
-};
-
-export default ChatInterface;
+}
