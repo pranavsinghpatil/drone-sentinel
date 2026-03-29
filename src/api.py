@@ -4,11 +4,13 @@ import json
 import logging
 import os
 import shutil
+import time
 import uuid
 
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 
@@ -33,6 +35,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.on_event("startup")
+async def startup_event():
+    """Reset patrol state on server startup to prevent stale is_patrolling flag."""
+    state.is_patrolling = False
+    logger.info("[API] Server started — patrol state reset.")
+
+# Mount the data directory for static video serving
+app.mount("/api/video", StaticFiles(directory=os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))), name="video")
 
 # ── Singletons (no startup crash — both have mock fallbacks) ──────────────────
 _agent  = DronePatrolAgent(vlm_provider=config.LLM_PROVIDER)
@@ -225,15 +236,31 @@ async def start_patrol(request: Request):
     async def event_generator():
         t              = 0.0
         next_analysis  = 0.0
+        last_yield     = time.time()
 
         try:
             while t <= duration:
+                # ── Throttle the loop based on playback step ──────────────────
+                # We calculate how much we should wait to maintain real-time speed
+                now = time.time()
+                elapsed_since_yield = now - last_yield
+                wait_time = max(0, playback_step - elapsed_since_yield)
+                if wait_time > 0:
+                    await asyncio.sleep(wait_time)
+
                 if await request.is_disconnected():
                     logger.info("[API] Client disconnected — aborting patrol.")
                     break
 
-                # ── Extract frame ─────────────────────────────────────────────
-                frame_path = processor.extract_frame(t, output_path=frame_tmp)
+                # ── Extract frame (Async avoid blocking) ─────────────────────
+                # We use to_thread to keep the event loop free for SSE heartbeats
+                try:
+                    frame_path = await asyncio.to_thread(processor.extract_frame, t, frame_tmp)
+                except Exception as e:
+                    logger.error(f"[API] Frame extraction error: {e}")
+                    yield {"data": json.dumps({"status": "error", "reason": "extraction_failed", "msg": str(e)})}
+                    break
+
                 if not frame_path:
                     logger.warning(f"[API] Frame extraction failed at T+{t:.2f}s — ending stream.")
                     break
@@ -243,35 +270,46 @@ async def start_patrol(request: Request):
                 # ── Analysis frame: run the full async agent pipeline ─────────
                 is_analysis = t >= next_analysis
                 if is_analysis:
-                    result = await state.agent.run_frame_async(
-                        image_path=frame_path,
-                        telemetry=telemetry,
-                        timestamp=t,
-                        memory=state.history,
-                        mission_id=mission_id,
-                        cumulative_alert_count=state.cumulative_alerts,
-                    )
-                    state.history          = result["past_events"]
-                    new_alerts             = result.get("alerts", [])
-                    state.cumulative_alerts = result.get("cumulative_alert_count", state.cumulative_alerts)
-                    state.active_alerts.extend(new_alerts)
-                    next_analysis = round(t + interval, 2)
+                    try:
+                        result = await state.agent.run_frame_async(
+                            image_path=frame_path,
+                            telemetry=telemetry,
+                            timestamp=t,
+                            memory=state.history,
+                            mission_id=mission_id,
+                            cumulative_alert_count=state.cumulative_alerts,
+                        )
+                        state.history          = result["past_events"]
+                        new_alerts             = result.get("alerts", [])
+                        state.cumulative_alerts = result.get("cumulative_alert_count", state.cumulative_alerts)
+                        state.active_alerts.extend(new_alerts)
+                        next_analysis = round(t + interval, 2)
+                    except Exception as e:
+                        logger.error(f"[API] AI Analysis failure: {e}")
+                        result = None
+                        new_alerts = []
                 else:
                     result    = None
                     new_alerts = []
 
-                # ── Encode frame ──────────────────────────────────────────────
-                with open(frame_path, "rb") as f:
-                    frame_b64 = base64.b64encode(f.read()).decode("utf-8")
+                # ── Encode frame (Async) ──────────────────────────────────────
+                try:
+                    def _encode():
+                        with open(frame_path, "rb") as f:
+                            return base64.b64encode(f.read()).decode("utf-8")
+                    frame_b64 = await asyncio.to_thread(_encode)
+                except Exception:
+                    frame_b64 = None
 
                 # ── Compose SSE payload ───────────────────────────────────────
                 base_payload = {
-                    "timestamp":    round(t, 3),
+                    "timestamp":    round(t, 2),
                     "duration":     round(duration, 2),
                     "telemetry":    telemetry,
                     "frame_base64": frame_b64,
                     "is_secure":    len(state.active_alerts) == 0,
                     "is_analysis":  is_analysis,
+                    "status":       "running",
                 }
 
                 if is_analysis and result:
@@ -285,23 +323,29 @@ async def start_patrol(request: Request):
                         "evaluator_reasoning": result.get("evaluator_reasoning", ""),
                         "confidence":          round(result.get("confidence", 0.85), 3),
                         "new_alerts":          new_alerts,
+                        "evidence_frame":      frame_b64 if new_alerts else None,
                     })
-                    logger.info(f"[PATROL] Event: {event.get('description', 'nil')}")
+                    logger.info(f"[PATROL] Event: {event.get('description', 'nil')} @ T+{t:.2f}s")
 
                 yield {"data": json.dumps(base_payload)}
-
-                # ── Pace the stream ───────────────────────────────────────────
-                # Sleep 0 lets the event loop breathe without adding real latency
-                await asyncio.sleep(0)
+                last_yield = time.time()
                 t = round(t + playback_step, 2)
 
+        except asyncio.CancelledError:
+            logger.info("[API] Patrol stream cancelled by client.")
         except Exception as exc:
             logger.error(f"[API] Patrol stream error: {exc}", exc_info=True)
-            yield {"data": json.dumps({"status": "error", "reason": str(exc)})}
+            try:
+                yield {"data": json.dumps({"status": "error", "reason": str(exc)})}
+            except:
+                pass
         finally:
             state.is_patrolling = False
             if os.path.exists(frame_tmp):
-                os.remove(frame_tmp)
+                try:
+                    os.remove(frame_tmp)
+                except:
+                    pass
             logger.info(f"[API] Patrol complete. Frames={len(state.history)} Alerts={len(state.active_alerts)}")
             yield {"data": json.dumps({
                 "status":      "completed",
@@ -318,6 +362,15 @@ async def stop_patrol():
     async with state_lock:
         state.is_patrolling = False
     return {"status": "stopping"}
+
+
+@app.post("/api/patrol/reset")
+async def reset_patrol():
+    """Force-reset patrol state — useful when the frontend reconnects after a crash/stale state."""
+    async with state_lock:
+        state.is_patrolling = False
+        state.active_alerts = []
+    return {"status": "reset", "is_patrolling": False}
 
 
 # ── QA endpoints ──────────────────────────────────────────────────────────────

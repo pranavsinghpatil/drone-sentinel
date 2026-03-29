@@ -6,14 +6,19 @@ load_dotenv()
 
 class Config:
     # ── LLM Provider ──────────────────────────────────────────────────────────
-    # "google"  → Gemini 2.0 Flash  (requires GEMINI_API_KEY)
-    # "openai"  → GPT-4o            (requires OPENAI_API_KEY)
+    # "google"      → Gemini 2.0 Flash  (requires GEMINI_API_KEY)
+    # "openai"      → GPT-4o            (requires OPENAI_API_KEY)
+    # "openrouter"  → Various models via OpenRouter (requires OPENROUTER_API_KEY)
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "google")
 
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
 
-    # ── Storage ───────────────────────────────────────────────────────────────
+    # ── OpenRouter Configuration ───────────────────────────────────────────────
+    OPENROUTER_VLM_MODEL: str = os.getenv("OPENROUTER_VLM_MODEL", "google/gemini-2.0-flash-exp:free")
+    OPENROUTER_LLM_MODEL: str = os.getenv("OPENROUTER_LLM_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+    OPENROUTER_EVAL_MODEL: str = os.getenv("OPENROUTER_EVAL_MODEL", "google/gemini-2.0-flash-exp:free")
     UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "data/uploads")
     CHROMA_DB_DIR: str = os.getenv("CHROMA_DB_DIR", "./chroma_db")
 

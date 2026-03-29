@@ -6,3 +6,10 @@ venv/
 dist/
 build/
 *.egg-info/
+.env
+.ipynb_checkpoints/
+chroma_db/
+data/uploads/*
+!data/uploads/.gitkeep
+node_modules/
+.DS_Store

@@ -134,7 +134,7 @@ class Evaluator:
         self._mock_mode = False
         self.llm = None
 
-        api_env = "GEMINI_API_KEY" if provider == "google" else "OPENAI_API_KEY"
+        api_env = "GEMINI_API_KEY" if provider == "google" else "OPENAI_API_KEY" if provider == "openai" else "OPENROUTER_API_KEY"
         api_key = os.getenv(api_env, "").strip()
 
         if not api_key:
@@ -150,11 +150,27 @@ class Evaluator:
                     google_api_key=api_key,
                     temperature=0.0,
                 ).with_structured_output(AlertEvaluation)
-            else:
+            elif provider == "openai":
                 from langchain_openai import ChatOpenAI
                 self.llm = ChatOpenAI(
                     model="gpt-4o", api_key=api_key, temperature=0.0
                 ).with_structured_output(AlertEvaluation)
+            elif provider == "openrouter":
+                from langchain_openai import ChatOpenAI
+                from src.config import config
+                self.llm = ChatOpenAI(
+                    model=config.OPENROUTER_EVAL_MODEL,
+                    api_key=api_key,
+                    base_url="https://openrouter.ai/api/v1",
+                    temperature=0.0,
+                    default_headers={
+                        "HTTP-Referer": "https://aegis-security.ai",
+                        "X-Title": "AEGIS Drone Security System"
+                    }
+                ).with_structured_output(AlertEvaluation)
+                logger.info(f"[Evaluator] OpenRouter initialized with model: {config.OPENROUTER_EVAL_MODEL}")
+            else:
+                raise ValueError(f"Unsupported provider: {provider}")
             logger.info(f"[Evaluator] LLM evaluator ready ({provider}).")
         except Exception as e:
             logger.warning(f"[Evaluator] Init failed ({e}) → rule-based fallback.")

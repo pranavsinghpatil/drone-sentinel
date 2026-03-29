@@ -133,7 +133,7 @@ class VLMEngine:
         self._retry_attempts = retry_attempts
         self._retry_base_delay = retry_base_delay
 
-        api_env = "GEMINI_API_KEY" if provider == "google" else "OPENAI_API_KEY"
+        api_env = "GEMINI_API_KEY" if provider == "google" else "OPENAI_API_KEY" if provider == "openai" else "OPENROUTER_API_KEY"
         api_key = os.getenv(api_env, "").strip()
 
         if not api_key:
@@ -145,7 +145,7 @@ class VLMEngine:
             if provider == "google":
                 from langchain_google_genai import ChatGoogleGenerativeAI
                 self.llm = ChatGoogleGenerativeAI(
-                    model="gemini-2.0-flash",
+                    model="gemini-1.5-flash",
                     google_api_key=api_key,
                     temperature=0.1,
                 ).with_structured_output(SecurityEvent)
@@ -154,8 +154,23 @@ class VLMEngine:
                 self.llm = ChatOpenAI(
                     model="gpt-4o", api_key=api_key, temperature=0.1
                 ).with_structured_output(SecurityEvent)
+            elif provider == "openrouter":
+                # OpenRouter uses OpenAI-compatible API with custom base URL
+                from langchain_openai import ChatOpenAI
+                from src.config import config
+                self.llm = ChatOpenAI(
+                    model=config.OPENROUTER_VLM_MODEL,
+                    api_key=api_key,
+                    base_url="https://openrouter.ai/api/v1",
+                    temperature=0.1,
+                    default_headers={
+                        "HTTP-Referer": "https://aegis-security.ai",
+                        "X-Title": "AEGIS Drone Security System"
+                    }
+                ).with_structured_output(SecurityEvent)
+                logger.info(f"[VLM] OpenRouter initialized with model: {config.OPENROUTER_VLM_MODEL}")
             else:
-                raise ValueError(f"Unsupported provider: '{provider}'. Use 'google' or 'openai'.")
+                raise ValueError(f"Unsupported provider: '{provider}'. Use 'google', 'openai', or 'openrouter'.")
             logger.info(f"[VLM] Provider '{provider}' initialised.")
         except Exception as e:
             logger.warning(f"[VLM] Init failed ({e}) → MOCK MODE.")
