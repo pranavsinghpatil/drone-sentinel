@@ -1,15 +1,60 @@
+﻿# --- Environments & Secrets ---
+.env
+.env.*
+!.env.example
+*.local
+
+# --- Python / Backend ---
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
 .pytest_cache/
 .venv/
 venv/
-dist/
-build/
-*.egg-info/
-.env
-.ipynb_checkpoints/
+venv.bak/
 chroma_db/
 data/uploads/*
 !data/uploads/.gitkeep
+
+# --- Node / Frontend ---
 node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/build/
+.npm/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- System / OS ---
 .DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# --- IDE / Editors ---
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.user
